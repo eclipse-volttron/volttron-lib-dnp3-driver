@@ -179,7 +179,8 @@ class Dnp3RemoteConfig(RemoteConfig):
                            json_schema_extra={'group': 'Connection',
                                               'show_when': {'driver_role': ['server', 'slave', 'outstation']},
                                               'order': 20})
-    port: int = Field(default=20000, json_schema_extra={'group': 'Connection', 'order': 30})
+    port: int = Field(default=20000, description='TCP port: the outstation\'s (master) or the one to listen on (outstation).',
+                      json_schema_extra={'group': 'Connection', 'order': 30})
     master_id: int = Field(default=2, validation_alias=AliasChoices('master_id', 'master_address'),
                            description='DNP3 link address of the master.',
                            json_schema_extra={'group': 'Connection', 'order': 40})
