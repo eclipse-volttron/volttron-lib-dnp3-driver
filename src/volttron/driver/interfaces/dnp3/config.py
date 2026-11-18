@@ -244,6 +244,11 @@ class Dnp3RemoteConfig(RemoteConfig):
                                description='DNP3 link address of the outstation.',
                                json_schema_extra={'group': 'Connection', 'order': 50})
     # Accepted from old configurations and not used: dnp3py does not bind a local address.
+    # Outstation role, multiplexed areas: the addresses the proxy applies IEEE 1815.2's curve and schedule rules with
+    # (function points that reference a curve and their enables, the referenced flag, a schedule area's command, flag,
+    # status, entry and block points). Written by the discovery tooling from the standard; see the proxy's multiplex module.
+    mux_areas: dict = Field(default_factory=dict, description='Outstation: rule points of the multiplexed areas (curves, schedules), by address.',
+                            json_schema_extra={'group': 'Served', 'advanced': True})
     master_ip: str | None = Field(default=None, description='Accepted from old configurations and not used.',
                                   json_schema_extra={'group': 'Connection', 'advanced': True, 'order': 60})
     control_mode: ControlMode = Field(default=ControlMode.direct,

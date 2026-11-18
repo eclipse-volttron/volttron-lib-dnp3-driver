@@ -418,3 +418,13 @@ class TestMultiplexedRows:
             build_interface(Dnp3, {'driver_type': 'dnp3', 'outstation_ip': '127.0.0.1', 'port': 20000},
                             points=[point('curve2_X1', 40, 249, writable=True, mux_area='curve', mux_slot=2, readback_object_group=30, readback_index=333)],
                             ppm=ppm, driver_agent=driver_agent)
+
+
+    def test_registration_carries_the_mux_areas_of_a_served_outstation(self, ppm, driver_agent):
+        areas = {'curve': {'references': [{'point': {'group': 40, 'index': 217}, 'enable': {'group': 10, 'index': 29}}], 'referenced_flag': {'group': 1, 'index': 107}}}
+        interface = build_interface(Dnp3, {'driver_type': 'dnp3', 'driver_role': 'outstation', 'bind_host': '127.0.0.1', 'port': 20001, 'mux_areas': areas},
+                                    points=[point('AO_217', 40, 217, writable=True, data_source='server')], ppm=ppm, driver_agent=driver_agent)
+        assert interface.registration_payload()['mux_areas'] == areas
+        plain = build_interface(Dnp3, {'driver_type': 'dnp3', 'driver_role': 'outstation', 'bind_host': '127.0.0.1', 'port': 20001},
+                                points=[point('AO_217', 40, 217, writable=True, data_source='server')], ppm=ppm, driver_agent=driver_agent)
+        assert 'mux_areas' not in plain.registration_payload()

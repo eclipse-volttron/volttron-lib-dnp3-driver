@@ -176,6 +176,8 @@ class Dnp3(ProxyBackedInterface, BasicRevert, BaseInterface):
         if self.is_server:
             # The platform's current values seed served points the proxy holds no value for (a proxy restart).
             payload['values'] = self.tree_values()
+            if self.config.mux_areas:
+                payload['mux_areas'] = self.config.mux_areas
         return payload
 
     def after_registration(self, result: dict, initial_setup: bool):
