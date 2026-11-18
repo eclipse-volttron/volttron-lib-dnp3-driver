@@ -190,6 +190,36 @@ class Dnp3(ProxyBackedInterface, BasicRevert, BaseInterface):
                       f" {result.get('client')} with {result.get('points')} points"
                       f"{', unsolicited reporting on' if self.config.unsolicited else ''}.")
 
+    def health(self) -> dict:
+        """What the driver's health report carries under ``protocol`` for this remote: the role and where it is, and
+        for a served outstation its multiplexed areas as the registry describes them and the tree values show them:
+        stored instances per area, the selected one (the selector's value) and how many values each instance holds."""
+        if not self.is_server:
+            return {'role': 'master', 'outstation_ip': self.config.outstation_ip, 'port': self.config.port, 'outstation_id': self.config.outstation_id,
+                    'unsolicited': bool(self.config.unsolicited)}
+        values = self.tree_values()
+        areas: dict[str, dict] = {}
+        for topic, register in self.point_map.items():
+            register = cast(Dnp3Register, register)
+            if register.mux_area is None:
+                continue
+            area = areas.setdefault(register.mux_area, {'label': register.mux_area, 'slots': 0, 'selected': None, 'instances': {}})
+            if register.mux_slot == 'selector':
+                value = values.get(topic)
+                try:
+                    area['selected'] = int(round(float(value))) if value is not None else None
+                except (TypeError, ValueError):
+                    area['selected'] = None
+                continue
+            slot = int(register.mux_slot)
+            instance = area['instances'].setdefault(slot, {'points': 0, 'written': 0})
+            instance['points'] += 1
+            if values.get(topic) is not None:
+                instance['written'] += 1
+            area['slots'] = max(area['slots'], slot)
+        return {'role': 'outstation', 'bind_host': self.config.bind_host, 'port': self.config.port, 'outstation_id': self.config.outstation_id,
+                'areas': list(areas.values())}
+
     def read_payload(self, topics: list[str], mode: str | None = None, classes=None, **kwargs) -> dict:
         """``mode`` is class (the remote's ``poll_classes``), integrity or points; polls use the remote's read mode."""
         return {'mode': mode or self.config.read_mode.value, 'classes': list(classes or self.config.poll_classes),

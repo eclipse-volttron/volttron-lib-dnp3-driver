@@ -428,3 +428,19 @@ class TestMultiplexedRows:
         plain = build_interface(Dnp3, {'driver_type': 'dnp3', 'driver_role': 'outstation', 'bind_host': '127.0.0.1', 'port': 20001},
                                 points=[point('AO_217', 40, 217, writable=True, data_source='server')], ppm=ppm, driver_agent=driver_agent)
         assert 'mux_areas' not in plain.registration_payload()
+
+
+    def test_health_reports_the_served_areas(self, ppm, driver_agent):
+        rows = [point('curve_Selector', 40, 244, writable=True, data_source='server', mux_area='curve', mux_slot='selector', readback_object_group=30, readback_index=328)]
+        for slot in (1, 2):
+            rows += [point(f'curve{slot}_X1', 40, 249, writable=True, data_source='server', mux_area='curve', mux_slot=slot, readback_object_group=30, readback_index=333),
+                     point(f'curve{slot}_Y1', 40, 250, writable=True, data_source='server', mux_area='curve', mux_slot=slot, readback_object_group=30, readback_index=334)]
+        interface = build_interface(Dnp3, {'driver_type': 'dnp3', 'driver_role': 'outstation', 'bind_host': '127.0.0.1', 'port': 20001}, points=rows, ppm=ppm, driver_agent=driver_agent)
+        topics = {t.rsplit('/', 1)[-1]: t for t in interface.point_map}
+        interface.tree_values = lambda: {topics['curve_Selector']: 2.0, topics['curve2_X1']: 221.0}
+        health = interface.health()
+        assert health['role'] == 'outstation' and health['bind_host'] == '127.0.0.1'
+        (area,) = health['areas']
+        assert area == {'label': 'curve', 'slots': 2, 'selected': 2, 'instances': {1: {'points': 2, 'written': 0}, 2: {'points': 2, 'written': 1}}}
+        master = build_interface(Dnp3, {'driver_type': 'dnp3', 'outstation_ip': '10.0.0.9', 'port': 20000}, points=[point('AI_1', 30, 1)], ppm=ppm, driver_agent=driver_agent)
+        assert master.health()['role'] == 'master' and master.health()['outstation_ip'] == '10.0.0.9'
