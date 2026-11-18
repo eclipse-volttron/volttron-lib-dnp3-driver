@@ -68,6 +68,8 @@ class ReadMode(str, Enum):
 SUPPORTED_GROUPS = frozenset({1, 2, 3, 4, 10, 11, 20, 21, 22, 30, 32, 40, 42})
 #: Groups a master may operate: binary outputs (g12 commands) and analog outputs (g41 commands).
 OUTPUT_GROUPS = frozenset({10, 40})
+INPUT_GROUPS = frozenset({1, 20, 30})         # the groups a read-back input can be in
+MUX_SELECTOR = 'selector'
 #: Variation assumed when a registry row leaves it blank.
 DEFAULT_VARIATIONS = {1: 2, 2: 2, 3: 2, 4: 2, 10: 2, 11: 2, 20: 1, 21: 1, 22: 1, 30: 6, 32: 6, 40: 4, 42: 6}
 
@@ -104,6 +106,16 @@ class Dnp3PointConfig(PointConfig):
     description: str = Field(default='', validation_alias=AliasChoices('description', 'Description'))
     # TODO: transform is not yet implemented; it should be handled by the base driver for all interfaces.
     transform: str = Field(default='', validation_alias=AliasChoices('transform', 'Transform'))
+    # Served outstations, multiplexed areas (IEEE 1815.2 curves and schedules): a store row is the value of a buffer
+    # point for one stored instance (``mux_slot`` 1, 2, ...), presented on the wire at ``object_group``/``index`` and
+    # shown back by the input named by ``readback_*``; the one row per area with ``mux_slot`` ``selector`` is the wire
+    # point that chooses the instance. ``readback_*`` is allowed on any served output: the proxy copies the output's value
+    # to that input whenever the output is written.
+    mux_area: str | None = Field(default=None, validation_alias=AliasChoices('mux_area', 'Mux Area'))
+    mux_slot: int | str | None = Field(default=None, validation_alias=AliasChoices('mux_slot', 'Mux Slot'))
+    readback_object_group: int | None = Field(default=None, validation_alias=AliasChoices('readback_object_group', 'Readback Object Group'))
+    readback_variation: int | None = Field(default=None, validation_alias=AliasChoices('readback_variation', 'Readback Variation'))
+    readback_index: int | None = Field(default=None, validation_alias=AliasChoices('readback_index', 'Readback Index'))
 
     @model_validator(mode='before')
     @classmethod
@@ -125,9 +137,24 @@ class Dnp3PointConfig(PointConfig):
                 if key in ('variation', 'Variation', 'scaling', 'Scaling', 'multiplier', 'Multiplier', 'control_mode',
                            'Control Mode', 'control_code', 'Control Code', 'count', 'Count', 'on_time', 'On Time',
                            'off_time', 'Off Time', 'default_value', 'Default Value', 'Starting Value', 'event_class',
-                           'Event Class', 'Class') and _blank_to_none(data[key]) is None:
+                           'Event Class', 'Class', 'mux_area', 'Mux Area', 'mux_slot', 'Mux Slot', 'readback_object_group',
+                           'Readback Object Group', 'readback_variation', 'Readback Variation', 'readback_index',
+                           'Readback Index') and _blank_to_none(data[key]) is None:
                     del data[key]
         return data
+
+    @field_validator('mux_slot', mode='before')
+    @classmethod
+    def _slot(cls, v):
+        """``1``, ``'2'`` or the literal ``selector``."""
+        if v is None:
+            return None
+        text = str(v).strip()
+        if text.lower() == MUX_SELECTOR:
+            return MUX_SELECTOR
+        if text.isdigit() and int(text) >= 1:
+            return int(text)
+        raise ValueError(f"mux_slot must be a slot number from 1 or '{MUX_SELECTOR}', not {v!r}")
 
     @field_validator('control_mode', 'control_code', mode='before')
     @classmethod
@@ -141,7 +168,36 @@ class Dnp3PointConfig(PointConfig):
                              f' ({sorted(SUPPORTED_GROUPS)}).')
         if self.writable and self.object_group not in OUTPUT_GROUPS and not self.is_served:
             raise ValueError(f'Point {self.volttron_point_name}: group {self.object_group} is not an output and cannot be writable.')
+        if (self.mux_area is None) != (self.mux_slot is None):
+            raise ValueError(f'Point {self.volttron_point_name}: mux_area and mux_slot go together.')
+        if self.readback_index is not None and self.readback_object_group is None:
+            raise ValueError(f'Point {self.volttron_point_name}: readback_index needs readback_object_group.')
+        if self.readback_object_group is not None:
+            if self.readback_object_group not in INPUT_GROUPS:
+                raise ValueError(f'Point {self.volttron_point_name}: readback_object_group {self.readback_object_group} is not an input group ({sorted(INPUT_GROUPS)}).')
+            if self.readback_index is None:
+                raise ValueError(f'Point {self.volttron_point_name}: readback_object_group needs readback_index.')
+            if self.object_group not in OUTPUT_GROUPS:
+                raise ValueError(f'Point {self.volttron_point_name}: only an output can name a read-back input.')
         return self
+
+    @property
+    def is_multiplexed(self) -> bool:
+        """A row of a multiplexed area: a store row or the area's selector."""
+        return self.mux_area is not None
+
+    @property
+    def is_store_row(self) -> bool:
+        """The value of a buffer point for one stored instance: no wire point of its own."""
+        return self.mux_area is not None and self.mux_slot != MUX_SELECTOR
+
+    @property
+    def readback(self) -> dict | None:
+        """The read-back input as the proxy's registration carries it, or None."""
+        if self.readback_object_group is None:
+            return None
+        return {'group': self.readback_object_group, 'index': self.readback_index,
+                'variation': self.readback_variation or DEFAULT_VARIATIONS.get(self.readback_object_group, 1)}
 
     @property
     def is_served(self) -> bool:

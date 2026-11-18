@@ -13,7 +13,7 @@ from volttron.driver.interfaces.dnp3.dnp3 import Dnp3
 
 from volttron.driver.base.proxy_interface import READ_ONLY as READ_ONLY_MESSAGE
 
-from tests.conftest import IDENTITY, STANDARD_POINTS, TOPIC, point, reading, serialized
+from tests.conftest import IDENTITY, STANDARD_POINTS, TOPIC, build_interface, point, reading, serialized
 
 
 class TestPointConfig:
@@ -372,3 +372,49 @@ class TestOutstationRole:
 
     def test_unique_remote_id_includes_the_role(self):
         assert Dnp3.unique_remote_id('devices/x', RemoteConfig(**SERVED)) == ('dnp3', 'outstation', '127.0.0.1', 20010, 4)
+
+
+class TestMultiplexedRows:
+    """Served outstations store curves and schedules behind edit buffers (DNP3_SERVED_CURVE_SCHEDULE_STORAGE_PLAN.md): a
+    store row is one value for one stored instance, with the written point's address and its read-back input."""
+
+    def test_store_row_columns_as_the_builder_writes_them(self):
+        cfg = Dnp3PointConfig(**{'Point Name': 'FMARn.PairArr.CrvPts.1.xVal', 'Volttron Point Name': 'curve2_X1', 'Object Group': '40',
+                                 'Variation': '4', 'Index': '249', 'Readback Object Group': '30', 'Readback Variation': '', 'Readback Index': '333',
+                                 'Mux Area': 'curve', 'Mux Slot': '2', 'Data Source': 'server', 'Writable': 'TRUE'})
+        assert (cfg.mux_area, cfg.mux_slot, cfg.is_store_row, cfg.is_multiplexed) == ('curve', 2, True, True)
+        assert cfg.readback == {'group': 30, 'index': 333, 'variation': 6}
+        selector = Dnp3PointConfig(volttron_point_name='curve_Selector', object_group=40, index=244, mux_area='curve', mux_slot='Selector',
+                                   readback_object_group=30, readback_index=328, data_source='server')
+        assert selector.mux_slot == 'selector' and not selector.is_store_row and selector.is_multiplexed
+        plain = Dnp3PointConfig(**{'volttron_point_name': 'AI_297', 'object_group': 30, 'index': 297, 'mux_area': '', 'mux_slot': '', 'readback_index': ''})
+        assert plain.mux_area is None and plain.readback is None and not plain.is_multiplexed
+
+    def test_shape_errors(self):
+        with pytest.raises(ValueError, match='go together'):
+            Dnp3PointConfig(volttron_point_name='x', object_group=40, index=249, mux_area='curve')
+        with pytest.raises(ValueError, match="slot number from 1 or 'selector'"):
+            Dnp3PointConfig(volttron_point_name='x', object_group=40, index=249, mux_area='curve', mux_slot='0')
+        with pytest.raises(ValueError, match='needs readback_object_group'):
+            Dnp3PointConfig(volttron_point_name='x', object_group=40, index=249, readback_index=333)
+        with pytest.raises(ValueError, match='not an input group'):
+            Dnp3PointConfig(volttron_point_name='x', object_group=40, index=249, readback_object_group=40, readback_index=1)
+        with pytest.raises(ValueError, match='only an output can name a read-back'):
+            Dnp3PointConfig(volttron_point_name='x', object_group=30, index=297, readback_object_group=30, readback_index=1, data_source='server')
+
+    def test_registration_carries_mux_and_readback_for_a_served_point(self, ppm, driver_agent):
+        interface = build_interface(Dnp3, {'driver_type': 'dnp3', 'driver_role': 'outstation', 'bind_host': '127.0.0.1', 'port': 20001},
+                                    points=[point('curve2_X1', 40, 249, writable=True, data_source='server', mux_area='curve', mux_slot=2,
+                                                  readback_object_group=30, readback_index=333),
+                                            point('AO_217', 40, 217, writable=True, data_source='server', readback_object_group=30, readback_index=297)],
+                                    ppm=ppm, driver_agent=driver_agent)
+        fields = {f['topic'].split('/')[-1]: f for f in interface.registration_payload()['points']}
+        assert fields['curve2_X1']['mux_area'] == 'curve' and fields['curve2_X1']['mux_slot'] == 2
+        assert fields['curve2_X1']['readback'] == {'group': 30, 'index': 333, 'variation': 6}
+        assert 'mux_area' not in fields['AO_217'] and fields['AO_217']['readback'] == {'group': 30, 'index': 297, 'variation': 6}
+
+    def test_a_master_refuses_store_rows(self, ppm, driver_agent):
+        with pytest.raises(ValueError, match='read the buffer points instead'):
+            build_interface(Dnp3, {'driver_type': 'dnp3', 'outstation_ip': '127.0.0.1', 'port': 20000},
+                            points=[point('curve2_X1', 40, 249, writable=True, mux_area='curve', mux_slot=2, readback_object_group=30, readback_index=333)],
+                            ppm=ppm, driver_agent=driver_agent)

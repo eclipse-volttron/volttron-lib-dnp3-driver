@@ -79,6 +79,9 @@ class Dnp3Register(BaseRegister):
         # Served outstations only.
         self.event_class = point.event_class
         self.remote_writable = point.resolved_remote_writable
+        # Multiplexed areas and read-back (see Dnp3PointConfig): carried to the proxy, which serves the wire buffer.
+        self.mux_area, self.mux_slot = point.mux_area, point.mux_slot
+        self.readback = point.readback
 
     @property
     def is_output(self) -> bool:
@@ -92,6 +95,10 @@ class Dnp3Register(BaseRegister):
         if served:
             fields.update({'event_class': 1 if self.event_class is None else self.event_class,
                            'remote_writable': self.remote_writable, 'initial_value': self.default_value})
+            if self.mux_area is not None:
+                fields.update({'mux_area': self.mux_area, 'mux_slot': self.mux_slot})
+            if self.readback is not None:
+                fields['readback'] = self.readback
         return fields
 
     def __repr__(self) -> str:
@@ -133,6 +140,10 @@ class Dnp3(ProxyBackedInterface, BasicRevert, BaseInterface):
         return prepared
 
     def create_register(self, register_definition: Dnp3PointConfig) -> Dnp3Register:
+        if register_definition.is_multiplexed and not self.is_server:
+            # A store row is a served outstation's storage behind its edit buffer; a master reads the buffer itself.
+            raise ValueError(f'Point {register_definition.volttron_point_name}: mux_area/mux_slot describe a served outstation\'s'
+                             f' stored {register_definition.mux_area}; in the master role read the buffer points instead.')
         register = Dnp3Register(register_definition)
         if register_definition.writable and register_definition.default_value not in (None, ''):
             try:
