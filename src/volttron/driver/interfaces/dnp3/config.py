@@ -29,7 +29,7 @@ master (``driver_role: outstation``).
 Kept free of protocol_proxy imports so configuration tooling can validate registries without the proxy installed.
 """
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 
@@ -270,6 +270,16 @@ class Dnp3RemoteConfig(RemoteConfig):
     unsolicited_classes: list[int] = Field(default=[1, 2, 3],
                                            json_schema_extra={'group': 'Protocol and timing', 'advanced': True,
                                                               'order': 120})
+    analog_output_variation: Literal[1, 2] = Field(
+        default=1, description='Served outstation only: the group 40 (analog output status) variation answered to a '
+                               'variation-0 read or a Class 0 poll: 1 is 32-bit, 2 is 16-bit (IEEE 1815.2 Table 18 '
+                               'selects 1; a 16-bit status clamps values beyond 32767).',
+        json_schema_extra={'group': 'Protocol and timing', 'advanced': True, 'order': 125})
+    analog_output_in_class_0: bool = Field(
+        default=True, description='Served outstation only: include analog output status in Class 0 and integrity '
+                                  'responses. IEEE 1815.2 Table 18 item 3.6.2 keeps it out (a master reads it by '
+                                  'index instead); the default includes it.',
+        json_schema_extra={'group': 'Protocol and timing', 'advanced': True, 'order': 126})
     link_reset: bool = Field(default=True,
                              json_schema_extra={'group': 'Protocol and timing', 'advanced': True, 'order': 130})
     # How long the proxy waits for the outstation to answer one request.
@@ -340,9 +350,12 @@ class Dnp3RemoteConfig(RemoteConfig):
                 'master_address': self.master_id, 'outstation_address': self.outstation_id}
 
     def connection_fields(self) -> dict:
-        """Connection and polling settings sent with the registration (a served outstation uses the unsolicited ones)."""
+        """Connection and polling settings sent with the registration (a served outstation uses the unsolicited ones
+        and the analog output settings)."""
         if self.is_server:
-            return {'unsolicited': self.unsolicited, 'unsolicited_classes': list(self.unsolicited_classes)}
+            return {'unsolicited': self.unsolicited, 'unsolicited_classes': list(self.unsolicited_classes),
+                    'analog_output_variation': self.analog_output_variation,
+                    'analog_output_in_class_0': self.analog_output_in_class_0}
         return {'response_timeout': self.response_timeout, 'link_reset': self.link_reset,
                 'integrity_poll_interval': self.integrity_poll_interval, 'unsolicited': self.unsolicited,
                 'unsolicited_classes': list(self.unsolicited_classes)}

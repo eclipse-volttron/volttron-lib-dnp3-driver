@@ -289,7 +289,10 @@ class TestOutstationRole:
         assert Dnp3RemoteConfig(driver_type='dnp3', driver_role='client', host='h').driver_role is DriverRole.master
         assert Dnp3RemoteConfig(driver_type='dnp3', host='h').driver_role is DriverRole.master
         assert cfg.outstation_fields() == {'host': '127.0.0.1', 'port': 20010, 'master_address': 3, 'outstation_address': 4}
-        assert cfg.connection_fields() == {'unsolicited': False, 'unsolicited_classes': [1, 2, 3]}
+        assert cfg.connection_fields() == {'unsolicited': False, 'unsolicited_classes': [1, 2, 3], 'analog_output_variation': 1,
+                                           'analog_output_in_class_0': True}
+        served = Dnp3RemoteConfig(**SERVED, analog_output_variation=2, analog_output_in_class_0=False).connection_fields()
+        assert served['analog_output_variation'] == 2 and served['analog_output_in_class_0'] is False
         with pytest.raises(ValidationError):
             Dnp3RemoteConfig(driver_type='dnp3', driver_role='relay', host='h')
 
@@ -331,7 +334,8 @@ class TestOutstationRole:
         assert method == 'REGISTER_REMOTE'
         assert {k: v for k, v in payload.items() if k != 'points'} == {
             'role': 'outstation', 'host': '127.0.0.1', 'port': 20010, 'master_address': 3, 'outstation_address': 4,
-            'unsolicited': False, 'unsolicited_classes': [1, 2, 3], 'remote_id': iface.remote_id.hex, 'values': {}}
+            'unsolicited': False, 'unsolicited_classes': [1, 2, 3], 'analog_output_variation': 1,
+            'analog_output_in_class_0': True, 'remote_id': iface.remote_id.hex, 'values': {}}
         by_topic = {p['topic']: p for p in payload['points']}
         assert by_topic[TOPIC('AI_2')] == {'topic': TOPIC('AI_2'), 'group': 30, 'variation': 6, 'index': 2, 'scaling': 0.1,
                                            'control_code': 'latch', 'count': 1, 'on_time': 0, 'off_time': 0,
