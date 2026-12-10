@@ -166,8 +166,9 @@ pytest tests
 ```
 
 The unit tests need no proxy, platform or outstation. `tests/test_end_to_end.py` starts dnp3py's own outstation on the
-loopback interface and runs the real interface, proxy manager and proxy subprocess against it; it is skipped when
-dnp3py is not installed.
+loopback interface and runs the real interface, proxy manager and proxy subprocess against it;
+`tests/test_end_to_end_outstation_role.py` serves an outstation from the proxy to a master-role interface. Both are
+skipped when dnp3py is not installed.
 
 ## Development
 
