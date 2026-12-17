@@ -81,6 +81,7 @@ class Dnp3Register(BaseRegister):
         self.remote_writable = point.resolved_remote_writable
         # Multiplexed areas and read-back (see Dnp3PointConfig): carried to the proxy, which serves the wire buffer.
         self.mux_area, self.mux_slot = point.mux_area, point.mux_slot
+        self.minimum, self.maximum = point.minimum, point.maximum
         self.readback = point.readback
 
     @property
@@ -95,6 +96,8 @@ class Dnp3Register(BaseRegister):
         if served:
             fields.update({'event_class': 1 if self.event_class is None else self.event_class,
                            'remote_writable': self.remote_writable, 'initial_value': self.default_value})
+            if self.mux_area is None and (self.minimum is not None or self.maximum is not None):
+                fields.update({'minimum': self.minimum, 'maximum': self.maximum})
             if self.mux_area is not None:
                 fields.update({'mux_area': self.mux_area, 'mux_slot': self.mux_slot})
             if self.readback is not None:

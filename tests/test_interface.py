@@ -343,6 +343,30 @@ class TestOutstationRole:
         assert (by_topic[TOPIC('BI_0')]['event_class'], by_topic[TOPIC('BI_0')]['initial_value']) == (2, None)
         assert by_topic[TOPIC('AO_1')]['remote_writable'] is False and by_topic[TOPIC('BO_3')]['remote_writable'] is True
 
+    def test_a_served_analog_output_carries_its_range_to_the_proxy(self, make_interface, ppm):
+        points = [point('AO_1', 40, 1, 1, writable=True, data_source='server', scaling=0.1, minimum='0', maximum='100'),
+                  point('AO_2', 40, 2, 1, writable=True, data_source='server', minimum='5', maximum=''),
+                  point('AO_3', 40, 3, 1, writable=True, data_source='server')]
+        iface = make_interface(points, **SERVED)
+        iface.finalize_setup()
+        by_topic = {p['topic']: p for p in ppm.payloads('REGISTER_REMOTE')[0]['points']}
+        assert (by_topic[TOPIC('AO_1')]['minimum'], by_topic[TOPIC('AO_1')]['maximum']) == (0.0, 100.0)
+        assert (by_topic[TOPIC('AO_2')]['minimum'], by_topic[TOPIC('AO_2')]['maximum']) == (5.0, None)
+        assert 'minimum' not in by_topic[TOPIC('AO_3')] and 'maximum' not in by_topic[TOPIC('AO_3')]
+
+    def test_range_columns_are_checked(self):
+        row = {'volttron_point_name': 'x', 'object_group': 40, 'index': 1, 'data_source': 'server', 'writable': True}
+        assert Dnp3PointConfig(**row, Minimum='1', Maximum='9').maximum == 9.0
+        with pytest.raises(ValidationError, match='above maximum'):
+            Dnp3PointConfig(**row, minimum=10, maximum=1)
+        with pytest.raises(ValidationError, match='starting value'):
+            Dnp3PointConfig(**row, minimum=0, maximum=10, default_value='11')
+        Dnp3PointConfig(**row, minimum=0, maximum=10, default_value='10')                      # at the limit: fine
+        with pytest.raises(ValidationError, match='served analog output'):
+            Dnp3PointConfig(**{**row, 'object_group': 30}, minimum=0)                          # an input has no range
+        with pytest.raises(ValidationError, match='served analog output'):
+            Dnp3PointConfig(volttron_point_name='x', object_group=40, index=1, writable=True, minimum=0)   # not served
+
     def test_registration_carries_the_trees_current_values(self, make_interface, ppm, driver_agent):
         from types import SimpleNamespace
         nodes = {TOPIC('AI_2'): SimpleNamespace(last_value=231.0, last_updated=object()),

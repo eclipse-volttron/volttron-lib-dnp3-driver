@@ -100,6 +100,10 @@ class Dnp3PointConfig(PointConfig):
     on_time: int = Field(default=0, ge=0, validation_alias=AliasChoices('on_time', 'On Time'))      # milliseconds
     off_time: int = Field(default=0, ge=0, validation_alias=AliasChoices('off_time', 'Off Time'))   # milliseconds
     default_value: Any = Field(default=None, validation_alias=AliasChoices('default_value', 'Default Value', 'Starting Value'))
+    # Served outstations, analog outputs: the range a master may write, in the engineering units of ``scaling`` (the proxy
+    # refuses a write outside it with OUT_OF_RANGE). Blank: no limit. Not applied to multiplexed buffer rows.
+    minimum: float | None = Field(default=None, validation_alias=AliasChoices('minimum', 'Minimum'))
+    maximum: float | None = Field(default=None, validation_alias=AliasChoices('maximum', 'Maximum'))
     # Served outstations: the event class (1 to 3; 0 for none) the point's changes are buffered in.
     event_class: int | None = Field(default=None, ge=0, le=3,
                                     validation_alias=AliasChoices('event_class', 'Event Class', 'Class'))
@@ -137,7 +141,7 @@ class Dnp3PointConfig(PointConfig):
                 if key in ('variation', 'Variation', 'scaling', 'Scaling', 'multiplier', 'Multiplier', 'control_mode',
                            'Control Mode', 'control_code', 'Control Code', 'count', 'Count', 'on_time', 'On Time',
                            'off_time', 'Off Time', 'default_value', 'Default Value', 'Starting Value', 'event_class',
-                           'Event Class', 'Class', 'mux_area', 'Mux Area', 'mux_slot', 'Mux Slot', 'readback_object_group',
+                           'Event Class', 'Class', 'minimum', 'Minimum', 'maximum', 'Maximum', 'mux_area', 'Mux Area', 'mux_slot', 'Mux Slot', 'readback_object_group',
                            'Readback Object Group', 'readback_variation', 'Readback Variation', 'readback_index',
                            'Readback Index') and _blank_to_none(data[key]) is None:
                     del data[key]
@@ -168,6 +172,19 @@ class Dnp3PointConfig(PointConfig):
                              f' ({sorted(SUPPORTED_GROUPS)}).')
         if self.writable and self.object_group not in OUTPUT_GROUPS and not self.is_served:
             raise ValueError(f'Point {self.volttron_point_name}: group {self.object_group} is not an output and cannot be writable.')
+        if self.minimum is not None or self.maximum is not None:
+            if self.object_group != 40 or not self.is_served:
+                raise ValueError(f'Point {self.volttron_point_name}: minimum and maximum limit what a master may write to a served analog output (group 40).')
+            if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
+                raise ValueError(f'Point {self.volttron_point_name}: minimum {self.minimum} is above maximum {self.maximum}.')
+            if self.default_value not in (None, '') and not self.is_multiplexed:
+                try:
+                    start = float(self.default_value)
+                except (TypeError, ValueError):
+                    start = None
+                if start is not None and ((self.minimum is not None and start < self.minimum) or (self.maximum is not None and start > self.maximum)):
+                    raise ValueError(f'Point {self.volttron_point_name}: the starting value {self.default_value} is outside'
+                                     f' {self.minimum} to {self.maximum}.')
         if (self.mux_area is None) != (self.mux_slot is None):
             raise ValueError(f'Point {self.volttron_point_name}: mux_area and mux_slot go together.')
         if self.readback_index is not None and self.readback_object_group is None:
