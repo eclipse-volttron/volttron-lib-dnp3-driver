@@ -285,6 +285,9 @@ class Dnp3RemoteConfig(RemoteConfig):
     unsolicited: bool = Field(default=False, description='Enable unsolicited responses from the outstation.',
                               json_schema_extra={'group': 'Protocol and timing', 'order': 110})
     unsolicited_classes: list[int] = Field(default=[1, 2, 3],
+                                           description='Event classes (1, 2, 3) reported unsolicited when unsolicited '
+                                                       'is on: a master enables them on the outstation, a served '
+                                                       'outstation sends them.',
                                            json_schema_extra={'group': 'Protocol and timing', 'advanced': True,
                                                               'order': 120})
     analog_output_variation: Literal[1, 2] = Field(
@@ -298,6 +301,8 @@ class Dnp3RemoteConfig(RemoteConfig):
                                   'index instead); the default includes it.',
         json_schema_extra={'group': 'Protocol and timing', 'advanced': True, 'order': 126})
     link_reset: bool = Field(default=True,
+                             description='Master: send a link-layer reset when the connection opens; false never '
+                                         'sends one.',
                              json_schema_extra={'group': 'Protocol and timing', 'advanced': True, 'order': 130})
     # How long the proxy waits for the outstation to answer one request.
     response_timeout: float = Field(default=5.0, gt=0,
@@ -310,6 +315,8 @@ class Dnp3RemoteConfig(RemoteConfig):
                                         json_schema_extra={'group': 'Proxy', 'advanced': True, 'unit': 's',
                                                            'order': 150})
     registration_timeout: float = Field(default=30.0, gt=0,
+                                        description='How long to wait for the proxy process to start and register '
+                                                    'before declaring setup failed.',
                                         json_schema_extra={'group': 'Proxy', 'advanced': True, 'unit': 's',
                                                            'order': 160})
     persistent_connection: bool = Field(default=True, description='Keep one IPC connection to the proxy open for every'

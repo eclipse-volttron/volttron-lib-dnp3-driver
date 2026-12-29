@@ -90,6 +90,11 @@ class TestRemoteConfig:
         with pytest.raises(ValidationError):
             Dnp3RemoteConfig(driver_type='dnp3', host='h', integrity_poll_interval=-1)
 
+    def test_every_field_has_a_description(self):
+        """Generated configuration forms show each field's description, the advanced ones too."""
+        properties = Dnp3RemoteConfig.model_json_schema()['properties']
+        assert [name for name, schema in properties.items() if not schema.get('description')] == []
+
 
 class TestRegisters:
     def test_types_and_point_fields(self, interface):
