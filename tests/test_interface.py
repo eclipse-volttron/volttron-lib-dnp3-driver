@@ -85,6 +85,9 @@ class TestRemoteConfig:
     def test_rejections(self):
         with pytest.raises(ValidationError, match='needs the outstation_ip'):
             Dnp3RemoteConfig(driver_type='dnp3')
+        with pytest.raises(ValidationError, match='needs the bind_host'):
+            Dnp3RemoteConfig(driver_type='dnp3', driver_role='outstation')
+        assert Dnp3RemoteConfig(driver_type='dnp3', driver_role='outstation', bind_host='0.0.0.0').bind_host == '0.0.0.0'
         with pytest.raises(ValidationError, match='classes are 0 to 3'):
             Dnp3RemoteConfig(driver_type='dnp3', host='h', poll_classes=[4])
         with pytest.raises(ValidationError):
@@ -290,7 +293,7 @@ class TestOutstationRole:
     def test_role_values_and_fields(self):
         cfg = Dnp3RemoteConfig(**SERVED)
         assert cfg.driver_role is DriverRole.outstation and cfg.is_server and cfg.outstation_ip is None
-        assert Dnp3RemoteConfig(driver_type='dnp3', driver_role='Server', port=1).driver_role is DriverRole.outstation
+        assert Dnp3RemoteConfig(driver_type='dnp3', driver_role='Server', bind_host='127.0.0.1', port=1).driver_role is DriverRole.outstation
         assert Dnp3RemoteConfig(driver_type='dnp3', driver_role='client', host='h').driver_role is DriverRole.master
         assert Dnp3RemoteConfig(driver_type='dnp3', host='h').driver_role is DriverRole.master
         assert cfg.outstation_fields() == {'host': '127.0.0.1', 'port': 20010, 'master_address': 3, 'outstation_address': 4}

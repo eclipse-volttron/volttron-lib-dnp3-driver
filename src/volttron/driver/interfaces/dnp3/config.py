@@ -246,12 +246,14 @@ class Dnp3RemoteConfig(RemoteConfig):
                                       json_schema_extra={'group': 'Connection',
                                                          'show_when': {'driver_role': ['client', 'master']},
                                                          'order': 10})
-    # Outstation role: the interface to listen on.
-    bind_host: str = Field(default='0.0.0.0', validation_alias=AliasChoices('bind_host', 'listen_host'),
-                           description='Outstation: the interface to listen on.',
-                           json_schema_extra={'group': 'Connection',
-                                              'show_when': {'driver_role': ['server', 'slave', 'outstation']},
-                                              'order': 20})
+    # Outstation role: the interface to listen on. Required in that role, with no default: the served outputs are
+    # master-writable, so listening on every interface (0.0.0.0) has to be asked for.
+    bind_host: str | None = Field(default=None, validation_alias=AliasChoices('bind_host', 'listen_host'),
+                                  description='Outstation: the interface to listen on; 0.0.0.0 for every interface. '
+                                              'Required in that role.',
+                                  json_schema_extra={'group': 'Connection',
+                                                     'show_when': {'driver_role': ['server', 'slave', 'outstation']},
+                                                     'order': 20})
     port: int = Field(default=20000, description='TCP port: the outstation\'s (master) or the one to listen on (outstation).',
                       json_schema_extra={'group': 'Connection', 'order': 30})
     master_id: int = Field(default=2, validation_alias=AliasChoices('master_id', 'master_address'),
@@ -344,6 +346,8 @@ class Dnp3RemoteConfig(RemoteConfig):
     def _check_role_fields(self):
         if self.driver_role is DriverRole.master and not self.outstation_ip:
             raise ValueError('A DNP3 master needs the outstation_ip (or host) of the outstation to reach.')
+        if self.driver_role is DriverRole.outstation and not self.bind_host:
+            raise ValueError('A DNP3 outstation needs the bind_host to listen on (0.0.0.0 for every interface).')
         return self
 
     @property

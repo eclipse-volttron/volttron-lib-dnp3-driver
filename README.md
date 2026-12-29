@@ -53,7 +53,7 @@ vctl config store platform.driver devices/campus/building/der example-config/dnp
 |---|---|---|
 | `driver_role` | `master` | `master` (or `client`) reaches the outstation below; `outstation` (or `server`) serves one to a remote master, see [Outstation role](#outstation-role). |
 | `outstation_ip` (or `host`) | required for a master | Outstation address. |
-| `bind_host` | `0.0.0.0` | Outstation role: the interface the served outstation listens on. |
+| `bind_host` | required (outstation role) | Outstation role: the interface the served outstation listens on; `0.0.0.0` for every interface. |
 | `port` | 20000 | Outstation TCP port. |
 | `master_id` (or `master_address`) | 2 | DNP3 link address of this master. |
 | `outstation_id` (or `outstation_address`) | 1 | DNP3 link address of the outstation. One DriverAgent per `(driver_role, outstation_ip or bind_host, port, outstation_id)`. |
@@ -118,7 +118,9 @@ receives unsolicited values is still read on the regular schedule as well.
 ## Outstation role
 
 With `"driver_role": "outstation"` the device *is* an outstation: the proxy listens on `bind_host:port` as DNP3 address
-`outstation_id` for the master at `master_id`, and the registry rows are the points it serves.
+`outstation_id` for the master at `master_id`, and the registry rows are the points it serves. `bind_host` has no
+default in this role: the served outputs are master-writable, so give the interface the master reaches, or `0.0.0.0`
+for every interface.
 
 ```json
 {
